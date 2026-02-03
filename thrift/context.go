@@ -45,3 +45,9 @@ func Wrap(ctx context.Context) Context {
 func WithHeaders(ctx context.Context, headers map[string]string) Context {
 	return tchannel.WrapWithHeaders(ctx, headers)
 }
+
+type ContextV2 tchannel.ContextWithHeadersV2
+
+func WithHeadersV2(ctx context.Context, headers map[string]string) ContextV2 {
+	return tchannel.WrapWithHeadersV2(ctx, headers)
+}
