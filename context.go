@@ -33,6 +33,7 @@ type contextKey int
 const (
 	contextKeyTChannel contextKey = iota
 	contextKeyHeaders
+	typeKeyHeaders
 )
 
 type tchannelCtxParams struct {

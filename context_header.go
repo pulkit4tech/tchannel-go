@@ -22,12 +22,30 @@ package tchannel
 
 import "golang.org/x/net/context"
 
+type Header interface {
+	Get(key string) (bool, string)
+}
+
+var (
+	_ Header = (*RequestHeader)(nil)
+)
+
+type RequestHeader map[string]string
+
+func (rh RequestHeader) Get(key string) (bool, string) {
+	val, ok := rh[key]
+	return ok, val
+}
+
 // ContextWithHeaders is a Context which contains request and response headers.
 type ContextWithHeaders interface {
 	context.Context
 
 	// Headers returns the call request headers.
 	Headers() map[string]string
+
+	// HeadersV2 return the custom type
+	HeadersV2() RequestHeader
 
 	// ResponseHeaders returns the call response headers.
 	ResponseHeaders() map[string]string
@@ -46,8 +64,9 @@ type headerCtx struct {
 
 // headersContainer stores the headers, and is itself stored in the context under `contextKeyHeaders`
 type headersContainer struct {
-	reqHeaders  map[string]string
-	respHeaders map[string]string
+	reqHeadersV2 RequestHeader
+	reqHeaders   map[string]string
+	respHeaders  map[string]string
 }
 
 func (c headerCtx) headers() *headersContainer {
@@ -61,6 +80,14 @@ func (c headerCtx) headers() *headersContainer {
 func (c headerCtx) Headers() map[string]string {
 	if h := c.headers(); h != nil {
 		return h.reqHeaders
+	}
+	return nil
+}
+
+// HeadersV2 ...
+func (c headerCtx) HeadersV2() RequestHeader {
+	if h := c.headers(); h != nil {
+		return h.reqHeadersV2
 	}
 	return nil
 }
@@ -109,7 +136,8 @@ func Wrap(ctx context.Context) ContextWithHeaders {
 // will be ignored. In order to merge new headers with parent headers, use ContextBuilder.
 func WrapWithHeaders(ctx context.Context, headers map[string]string) ContextWithHeaders {
 	h := &headersContainer{
-		reqHeaders: headers,
+		reqHeaders:   headers,
+		reqHeadersV2: headers,
 	}
 	newCtx := context.WithValue(ctx, contextKeyHeaders, h)
 	return headerCtx{Context: newCtx}
