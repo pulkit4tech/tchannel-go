@@ -30,6 +30,7 @@ var (
 	_ Header = (*RequestHeader)(nil)
 )
 
+// RequestHeader is a custom type for request headers, which provides a Get method to retrieve header values.
 type RequestHeader map[string]string
 
 func (rh RequestHeader) Get(key string) (bool, string) {
