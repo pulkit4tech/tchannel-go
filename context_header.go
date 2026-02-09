@@ -20,10 +20,23 @@
 
 package tchannel
 
-import "golang.org/x/net/context"
+import (
+	"golang.org/x/net/context"
+	"strings"
+)
 
 type Header interface {
-	Get(key string) (bool, string)
+	// Get gets the header with the given key. It returns the value of the header and true if the header was present, and an empty string and false if the header was not present.
+	Get(key string) (string, bool)
+	// Set sets the header with the given key to the given value. It returns true if the header was set, and false if the header was not set (e.g. if the header is read-only).
+	Set(key, val string) bool
+	// Del deletes the header with the given key. It returns true if the header was present and deleted, and false if the header was not present.
+	Del(key string) bool
+	// Keys returns the keys of the headers. Modifying the returned slice may not modify the underlying headers, and may not be thread safe.
+	Keys() []string
+	// ToMap returns the headers as a map[string]string. Modifying the returned map may not modify the underlying headers, and may not be thread safe.
+	// don't use this unless you know what you're doing. This is for internal use only, and may be removed in the future.
+	ToMap() map[string]string
 }
 
 var (
@@ -31,11 +44,61 @@ var (
 )
 
 // RequestHeader is a custom type for request headers, which provides a Get method to retrieve header values.
-type RequestHeader map[string]string
+type RequestHeader struct {
+	store map[string]string
+}
 
-func (rh RequestHeader) Get(key string) (bool, string) {
-	val, ok := rh[key]
-	return ok, val
+func newRequestHeaders(headers map[string]string) *RequestHeader {
+	store := make(map[string]string, len(headers))
+	for key, value := range headers {
+		store[strings.ToLower(key)] = value
+	}
+	return &RequestHeader{store: store}
+}
+
+// Get retrieves the value of the header with the given key. It returns the value and true if the header was present, and an empty string and false if the header was not present.
+func (rh RequestHeader) Get(key string) (string, bool) {
+	value, ok := rh.store[strings.ToLower(key)]
+	return value, ok
+}
+
+// Set sets the header with the given key to the given value. It returns true if the header was set, and false if the header was not set (e.g. if the header is read-only).
+func (rh RequestHeader) Set(key, val string) bool {
+	if rh.store == nil {
+		rh.store = make(map[string]string)
+	}
+	rh.store[strings.ToLower(key)] = val
+	return true
+}
+
+// Del deletes the header with the given key. It returns true if the header was present and deleted, and false if the header was not present.
+func (rh RequestHeader) Del(key string) bool {
+	if rh.store == nil {
+		return false
+	}
+	if _, ok := rh.store[key]; ok {
+		delete(rh.store, key)
+		return true
+	}
+	return false
+}
+
+// Keys returns the keys of the headers. Modifying the returned slice may not modify the underlying headers, and may not be thread safe.
+func (rh RequestHeader) Keys() []string {
+	keys := make([]string, 0, len(rh.store))
+	for key := range rh.store {
+		keys = append(keys, key)
+	}
+	return keys
+}
+
+// ToMap returns the headers as a map[string]string. Modifying the returned map may not modify the underlying headers, and may not be thread safe.
+func (rh RequestHeader) ToMap() map[string]string {
+	storeCopy := make(map[string]string, len(rh.store))
+	for key, value := range rh.store {
+		storeCopy[key] = value
+	}
+	return storeCopy
 }
 
 // ContextWithHeaders is a Context which contains request and response headers.
@@ -46,7 +109,7 @@ type ContextWithHeaders interface {
 	Headers() map[string]string
 
 	// HeadersV2 return the custom type
-	HeadersV2() RequestHeader
+	HeadersV2() *RequestHeader
 
 	// ResponseHeaders returns the call response headers.
 	ResponseHeaders() map[string]string
@@ -65,7 +128,7 @@ type headerCtx struct {
 
 // headersContainer stores the headers, and is itself stored in the context under `contextKeyHeaders`
 type headersContainer struct {
-	reqHeadersV2 RequestHeader
+	reqHeadersV2 *RequestHeader
 	reqHeaders   map[string]string
 	respHeaders  map[string]string
 }
@@ -86,7 +149,7 @@ func (c headerCtx) Headers() map[string]string {
 }
 
 // HeadersV2 ...
-func (c headerCtx) HeadersV2() RequestHeader {
+func (c headerCtx) HeadersV2() *RequestHeader {
 	if h := c.headers(); h != nil {
 		return h.reqHeadersV2
 	}
@@ -138,7 +201,7 @@ func Wrap(ctx context.Context) ContextWithHeaders {
 func WrapWithHeaders(ctx context.Context, headers map[string]string) ContextWithHeaders {
 	h := &headersContainer{
 		reqHeaders:   headers,
-		reqHeadersV2: headers,
+		reqHeadersV2: newRequestHeaders(headers),
 	}
 	newCtx := context.WithValue(ctx, contextKeyHeaders, h)
 	return headerCtx{Context: newCtx}
